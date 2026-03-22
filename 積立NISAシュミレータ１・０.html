@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>積立NISA＋高配当移行シミュレーター</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body { font-family: sans-serif; margin: 20px; background: #fafafa; }
+fieldset { margin-bottom: 15px; padding: 10px; background: #fff; border: 1px solid #ddd; }
+label { margin-right: 12px; display: inline-block; padding: 4px 0; }
+input { width: 120px; padding: 4px; }
+button { margin-top: 10px; padding: 8px 20px; font-size: 15px; cursor: pointer; }
+canvas { margin-top: 20px; margin-bottom: 40px; }
+table { width: 100%; border-collapse: collapse; background: #fff; margin-top: 20px; }
+th, td { padding: 8px; border-bottom: 1px solid #ddd; text-align: right; font-size: 12px; }
+th { background: #eee; text-align: left; }
+td:first-child { text-align: left; }
+</style>
+</head>
+
+<body>
+
+<h2>積立NISA＋高配当移行シミュレーター</h2>
+
+<form onsubmit="runSim(); return false;">
+
+    <!-- 年齢設定 -->
+    <fieldset>
+        <legend>年齢設定</legend>
+        <label>開始年齢 <input id="startAge" type="number" value="55"></label>
+        <label>終了年齢 <input id="endAge" type="number" value="80"></label>
+    </fieldset>
+
+    <!-- 初期資金 -->
+    <fieldset>
+        <legend>初期資金設定（単位：万円）</legend>
+        <label>初期資金（総額）<input id="initTotal" type="number" value="2000"></label>
+        <label>NISA年額（万円）<input id="nisaYear" type="number" value="360"></label>
+    </fieldset>
+
+    <!-- NISA配分（年間積立額） -->
+    <fieldset>
+        <legend>NISA年額の配分（年間積立額・単位：万円）</legend>
+        <label>NISA <input id="initNisa" type="number" value="120"></label>
+        <label>SOX <input id="initSox" type="number" value="120"></label>
+        <label>NASDAQ <input id="initNas" type="number" value="120"></label>
+    </fieldset>
+
+    <!-- 特定口座の按分 -->
+    <fieldset>
+        <legend>特定口座（ゴルナス・ゴルプラ）按分比率</legend>
+        <label>ゴルナス比率(%) <input id="ratioGn" type="number" value="50"></label>
+        <label>ゴルプラ比率(%) <input id="ratioGp" type="number" value="50"></label>
+    </fieldset>
+
+    <!-- リターン -->
+    <fieldset>
+        <legend>期待リターン（年率）</legend>
+        <label>NISA <input id="rateNisa" type="number" step="0.001" value="0.075"></label>
+        <label>SOX <input id="rateSox" type="number" step="0.001" value="0.15"></label>
+        <label>NASDAQ <input id="rateNas" type="number" step="0.001" value="0.12"></label>
+        <label>ゴルナス <input id="rateGolnas" type="number" step="0.001" value="0.17"></label>
+        <label>ゴルプラ <input id="rateGolpla" type="number" step="0.001" value="0.15"></label>
+    </fieldset>
+
+    <!-- 暴落（3回まで） -->
+    <fieldset>
+        <legend>暴落設定（最大3回・倍率は例：0.5 = 50%下落）</legend>
+
+        <div>
+            <strong>暴落1</strong><br>
+            年齢 <input id="crashAge1" type="number" value="56">
+            倍率 <input id="crashRate1" type="number" step="0.01" value="0.5">
+        </div><br>
+
+        <div>
+            <strong>暴落2</strong><br>
+            年齢 <input id="crashAge2" type="number">
+            倍率 <input id="crashRate2" type="number" step="0.01">
+        </div><br>
+
+        <div>
+            <strong>暴落3</strong><br>
+            年齢 <input id="crashAge3" type="number">
+            倍率 <input id="crashRate3" type="number" step="0.01">
+        </div>
+    </fieldset>
+
+    <!-- 高配当移行設定 -->
+    <fieldset>
+        <legend>高配当株への移行設定</legend>
+        <label>移行開始年齢 <input id="hdStartAge" type="number" value="60"></label>
+        <label>移行終了年齢 <input id="hdEndAge" type="number" value="65"></label>
+        <label>毎年の移行額（万円）<input id="hdMovePerYear" type="number" value="1200"></label>
+        <label>高配当株の利回り（配当のみ）<input id="hdYield" type="number" step="0.001" value="0.05"></label>
+    </fieldset>
+
+    <!-- 追加資金投入 -->
+    <fieldset>
+        <legend>追加資金投入（複数可・特定口座に案分）</legend>
+        <label>投入年齢（カンマ区切り）
+            <input id="addYears" type="text" value="60, 65">
+        </label>
+        <label>投入額（カンマ区切り・万円）
+            <input id="addAmounts" type="text" value="2200, 1000">
+        </label>
+    </fieldset>
+
+    <button type="submit">再計算</button>
+</form>
+
+<hr>
+
+<h3>TOTAL 資産推移</h3>
+<canvas id="totalLineChart"></canvas>
+
+<h3>資産内訳（積み上げ棒グラフ）</h3>
+<canvas id="stackedBarChart"></canvas>
+
+<h3>資産一覧表（高配当・配当受取も含む）</h3>
+<table id="resultTable">
+    <thead>
+        <tr>
+            <th>年齢</th>
+            <th>NISA</th>
+            <th>SOX</th>
+            <th>NASDAQ</th>
+            <th>ゴルナス</th>
+            <th>ゴルプラ</th>
+            <th>高配当株</th>
+            <th>TOTAL資産</th>
+            <th>年間配当</th>
+            <th>累計配当</th>
+        </tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<script>
+let totalChart = null;
+let stackedChart = null;
+
+function updateCharts(ageList, nisaList, soxList, nasList, gnList, gpList, hdList) {
+    const totalList = ageList.map((_, i) =>
+        nisaList[i] + soxList[i] + nasList[i] + gnList[i] + gpList[i] + hdList[i]
+    );
+
+    if (totalChart) totalChart.destroy();
+    if (stackedChart) stackedChart.destroy();
+
+    totalChart = new Chart(document.getElementById("totalLineChart"), {
+        type: "line",
+        data: {
+            labels: ageList,
+            datasets: [{
+                label: "TOTAL資産",
+                data: totalList,
+                borderColor: "#000",
+                backgroundColor: "rgba(0,0,0,0.1)",
+                borderWidth: 2,
+                tension: 0.2
+            }]
+        }
+    });
+
+    stackedChart = new Chart(document.getElementById("stackedBarChart"), {
+        type: "bar",
+        data: {
+            labels: ageList,
+            datasets: [
+                { label: "NISA", data: nisaList, backgroundColor: "#4CAF50" },
+                { label: "SOX", data: soxList, backgroundColor: "#FFC107" },
+                { label: "NASDAQ", data: nasList, backgroundColor: "#9C27B0" },
+                { label: "ゴルナス", data: gnList, backgroundColor: "#2196F3" },
+                { label: "ゴルプラ", data: gpList, backgroundColor: "#FF9800" },
+                { label: "高配当株", data: hdList, backgroundColor: "#8BC34A" }
+            ]
+        },
+        options: { scales: { x: { stacked: true }, y: { stacked: true } } }
+    });
+}
+
+function updateTable(ageList, nisaList, soxList, nasList, gnList, gpList, hdList, divYearList, divCumList) {
+    const tbody = document.querySelector("#resultTable tbody");
+    tbody.innerHTML = "";
+
+    for (let i = 0; i < ageList.length; i++) {
+        const total = nisaList[i] + soxList[i] + nasList[i] + gnList[i] + gpList[i] + hdList[i];
+        tbody.innerHTML += `
+            <tr>
+                <td>${ageList[i]}</td>
+                <td>${nisaList[i]}</td>
+                <td>${soxList[i]}</td>
+                <td>${nasList[i]}</td>
+                <td>${gnList[i]}</td>
+                <td>${gpList[i]}</td>
+                <td>${hdList[i]}</td>
+                <td>${total}</td>
+                <td>${divYearList[i]}</td>
+                <td>${divCumList[i]}</td>
+            </tr>
+        `;
+    }
+}
+
+function getCrashes() {
+    const crashes = [];
+    for (let i = 1; i <= 3; i++) {
+        const age = parseInt(document.getElementById(`crashAge${i}`).value);
+        const rate = parseFloat(document.getElementById(`crashRate${i}`).value);
+        if (!isNaN(age) && !isNaN(rate)) {
+            crashes.push({ age, rate });
+        }
+    }
+    return crashes;
+}
+
+function runSim() {
+    const ageStart = +document.getElementById("startAge").value;
+    const ageEnd   = +document.getElementById("endAge").value;
+
+    const totalInitVal = +document.getElementById("initTotal").value;
+    const nisaYearVal  = +document.getElementById("nisaYear").value;
+
+    const nisaContrib = +document.getElementById("initNisa").value;
+    const soxContrib  = +document.getElementById("initSox").value;
+    const nasContrib  = +document.getElementById("initNas").value;
+
+    const gnRatio = +document.getElementById("ratioGn").value / 100;
+    const gpRatio = +document.getElementById("ratioGp").value / 100;
+
+    // 高配当移行設定（ここで先に定義）
+    const hdStart = +document.getElementById("hdStartAge").value;
+    const hdEnd   = +document.getElementById("hdEndAge").value;
+    const hdMove  = +document.getElementById("hdMovePerYear").value;
+    const hdYieldVal = +document.getElementById("hdYield").value;
+
+    // 初期：まず NISA 年額を引く
+    const specialBase = totalInitVal - nisaYearVal;
+
+    // 特定口座に案分
+    let gn = specialBase * gnRatio;
+    let gp = specialBase * gpRatio;
+
+    // NISA / SOX / NAS は初年度に積立分だけ
+    let nisa = nisaContrib;
+    let sox  = soxContrib;
+    let nas  = nasContrib;
+
+    // 高配当株
+    let hd = 0;
+
+    // 累計投資額（初年度360）
+    let nisaCumulative = nisaContrib + soxContrib + nasContrib;
+
+    const contrib = {
+        nisa: nisaContrib,
+        sox:  soxContrib,
+        nas:  nasContrib
+    };
+
+    const r = {
+        nisa: +document.getElementById("rateNisa").value,
+        sox:  +document.getElementById("rateSox").value,
+        nas:  +document.getElementById("rateNas").value,
+        gn:   +document.getElementById("rateGolnas").value,
+        gp:   +document.getElementById("rateGolpla").value
+    };
+
+    // NISAのための取り崩し（案分）
+    const totalWithdraw = nisaYearVal;
+    const gnWithdraw = totalWithdraw * gnRatio;
+    const gpWithdraw = totalWithdraw * gpRatio;
+
+    // 暴落リスト
+    const crashes = getCrashes();
+
+    const addYearsList = document.getElementById("addYears").value
+        .split(",")
+        .map(x => parseInt(x.trim()))
+        .filter(x => !isNaN(x));
+
+    const addAmountsList = document.getElementById("addAmounts").value
+        .split(",")
+        .map(x => parseFloat(x.trim()))
+        .filter(x => !isNaN(x));
+
+    const ageList = [];
+    const nisaList = [];
+    const soxList = [];
+    const nasList = [];
+    const gnList = [];
+    const gpList = [];
+    const hdList = [];
+    const divYearList = [];
+    const divCumList = [];
+
+    let cumulativeDiv = 0;
+
+    // 初年度（開始年齢）
+    let age = ageStart;
+
+    ageList.push(age);
+    nisaList.push(Math.round(nisa));
+    soxList.push(Math.round(sox));
+    nasList.push(Math.round(nas));
+    gnList.push(Math.round(gn));
+    gpList.push(Math.round(gp));
+    hdList.push(Math.round(hd));
+    divYearList.push(0);
+    divCumList.push(0);
+
+    // 2年目以降
+    for (age = ageStart + 1; age <= ageEnd; age++) {
+
+        const canWithdraw = (gn + gp) >= totalWithdraw;
+        const canContribute = (nisaCumulative < 1800) && canWithdraw;
+
+        // 1. NISAのための取り崩し（上限未達＆資金あり）
+        if (canContribute) {
+            gn = Math.max(0, gn - gnWithdraw);
+            gp = Math.max(0, gp - gpWithdraw);
+        }
+
+        // 2. 高配当株への移行（指定年齢帯）
+        if (age >= hdStart && age <= hdEnd && hdMove > 0) {
+            const totalSpec = gn + gp;
+            if (totalSpec > 0) {
+                const moveAmount = Math.min(hdMove, totalSpec);
+                const gnShare = (gn / totalSpec) * moveAmount;
+                const gpShare = moveAmount - gnShare;
+                gn -= gnShare;
+                gp -= gpShare;
+                hd += moveAmount;
+            }
+        }
+
+        // 3. 暴落（この年に設定された中で「最も大きい暴落＝倍率が最小のもの」を適用）
+        const crashesThisYear = crashes.filter(c => c.age === age);
+        if (crashesThisYear.length > 0) {
+            const minRate = Math.min(...crashesThisYear.map(c => c.rate));
+            gn   *= minRate;
+            gp   *= minRate;
+            nisa *= minRate;
+            sox  *= minRate;
+            nas  *= minRate;
+            hd   *= minRate; // 高配当株も株なので暴落は食らう
+        }
+
+        // 4. 高配当株の配当（使う＝再投資しない）
+        let divThisYear = 0;
+        if (hd > 0 && hdYieldVal > 0) {
+            divThisYear = hd * hdYieldVal;
+            cumulativeDiv += divThisYear;
+        }
+
+        // 5. リターン（高配当株は価格リターンなし＝配当のみとみなす）
+        gn   *= (1 + r.gn);
+        gp   *= (1 + r.gp);
+        nisa *= (1 + r.nisa);
+        sox  *= (1 + r.sox);
+        nas  *= (1 + r.nas);
+        // hd は配当のみで、元本はリターンでは増やさない
+
+        // 6. 積立（上限未達＆資金あり）
+        if (canContribute) {
+            nisa += contrib.nisa;
+            sox  += contrib.sox;
+            nas  += contrib.nas;
+            nisaCumulative += (contrib.nisa + contrib.sox + contrib.nas);
+        }
+
+        // 7. 追加投入（案分）
+        const idx = addYearsList.indexOf(age);
+        if (idx !== -1) {
+            const amt = addAmountsList[idx];
+            gn += amt * gnRatio;
+            gp += amt * gpRatio;
+        }
+
+        ageList.push(age);
+        nisaList.push(Math.round(nisa));
+        soxList.push(Math.round(sox));
+        nasList.push(Math.round(nas));
+        gnList.push(Math.round(gn));
+        gpList.push(Math.round(gp));
+        hdList.push(Math.round(hd));
+        divYearList.push(Math.round(divThisYear));
+        divCumList.push(Math.round(cumulativeDiv));
+    }
+
+    updateCharts(ageList, nisaList, soxList, nasList, gnList, gpList, hdList);
+    updateTable(ageList, nisaList, soxList, nasList, gnList, gpList, hdList, divYearList, divCumList);
+}
+
+runSim();
+</script>
+
+</body>
+</html>
